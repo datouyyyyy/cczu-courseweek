@@ -1,0 +1,29 @@
+# cczu-courseweek
+
+![挥手奶娃](app/src/main/assets/naiwa.png)
+
+常州大学学生使用的非官方安卓课表，支持课程导入、当日课程、整周课表、每日待办及离线查看。
+
+## 安装 1.3
+
+打开本仓库 Releases 中的 v1.3，下载 cczu-courseweek-1.3.apk。支持 Android 8.0 及以上。已安装原签名 1.2 的用户可在设置中检查更新，或直接覆盖安装。
+
+## 导入课表
+
+1. 打开 **设置 → 从教务系统导入**，选择一网通办或学校 WebVPN。
+2. 在学校页面登录，打开当前学期的个人课表。识别到课程后点 **核对课表**，检查周次、节次、教室及未识别项。
+3. 核对第一教学周的周一日期，再保存。学校调课后，可以重新导入。也支持从已保存的 HTML 课表导入。
+
+## 本地构建
+
+用 Android Studio 打开仓库根目录，使用 JDK 17、Android SDK 35。Windows 执行 `gradlew.bat assembleDebug`，macOS 或 Linux 执行 `./gradlew assembleDebug`。调试 APK 位于 `app/build/outputs/apk/debug/`。
+
+应用代码在 `app/src/main/java/`，课表解析、页面及本地待办在 `app/src/main/assets/`。自行分发的版本需使用自己的签名密钥。维护独立更新渠道时，请在 AppUpdates.java 配置自己的 HTTPS 地址，并发布对应的版本清单和同签名安装包。
+
+## 数据与网络
+
+网页登录和课表识别在设备上完成。课表、待办及学校登录信息不会上传到应用更新站。手动检查更新时，应用访问版本清单。下载后检查文件摘要、包名、版本号及应用签名，再交给安卓确认安装。
+
+## 许可证
+
+应用源码按 **GNU GPL v3.0 only**（SPDX 标识 `GPL-3.0-only`）发布，见 [LICENSE](LICENSE)。Gradle Wrapper 及其启动脚本保留原有 Apache 2.0 许可，见 [Gradle 许可证](licenses/Gradle-Apache-2.0.txt)。
