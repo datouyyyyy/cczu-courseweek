@@ -5,11 +5,21 @@
 <body><img id="wallpaper" alt="" hidden><div id="sceneGlow" aria-hidden="true"></div>
 <div id="welcome" aria-hidden="true"><div class="greeting"><img src="naiwa.png" alt=""><strong>嗨，今天上什么课？</strong></div></div>
 <main id="home">
-<header><div class="brand"><img class="naiwa" src="naiwa.png" alt=""><b>cczu-courseweek</b></div><button id="settings" class="round" aria-label="设置">⚙</button></header>
+<header>
+  <div class="brand"><img class="naiwa" src="naiwa.png" alt=""><b>cczu-courseweek</b></div>
+  <div class="headerActions">
+    <button id="addCourse" class="primary" type="button">＋ 添加课程</button>
+    <button id="settings" class="round" aria-label="设置">⚙</button>
+  </div>
+</header>
 <section class="panel">
-<div class="heading overview"><div><p class="muted" id="scheduleDate"></p><h1 id="scheduleTitle">今日课程</h1></div><div class="seg"><button id="daily">今天</button><button id="weekly">整周</button></div></div>
-<div class="scheduleTools"><button id="addCourse" class="primary" type="button">＋ 添加课程</button></div>
-<div id="browse" hidden><div class="browsetop"><button id="prev" aria-label="上一周">‹</button><strong id="weeknum"></strong><button id="next" aria-label="下一周">›</button></div><div id="weekdays" aria-label="选择星期"></div></div>
+<div class="heading overview">
+  <div><h1 id="scheduleTitle">整周课表</h1><p class="muted" id="scheduleDate"></p></div>
+  <div class="scheduleNav">
+    <div id="browse" hidden><button id="prev" aria-label="上一周">‹</button><button id="next" aria-label="下一周">›</button></div>
+    <div class="seg"><button id="weekly">整周</button><button id="daily">今天</button></div>
+  </div>
+</div>
 <div id="agenda"></div></section>
 <section id="tasks"><div class="heading"><h2 id="taskTitle">今日待办</h2><span id="taskCount"></span></div>
 <form id="addTask"><input id="taskText" maxlength="180" autocomplete="off" aria-label="待办内容" placeholder="记下要做的事…"><button class="primary" type="submit">添加</button></form>

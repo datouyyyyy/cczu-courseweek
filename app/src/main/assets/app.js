@@ -23,7 +23,7 @@ try {
     saved={...data,manual};
   }
 } catch(_){}
-let demo=false,mode='daily',selected=isoDay(new Date()),week=1,timeout;
+let demo=false,mode='weekly',selected=isoDay(new Date()),week=1,timeout;
 const examples=[
   {name:'电力电子技术',room:'教学楼 A203',teacher:'',day:1,start:1,end:2,weeks:Array.from({length:20},(_,i)=>i+1)},
   {name:'电力系统分析',room:'教学楼 B305',teacher:'',day:1,start:5,end:6,weeks:Array.from({length:20},(_,i)=>i+1)},
@@ -32,7 +32,7 @@ const examples=[
 ];
 function currentWeek(){return Math.floor(dayDiff(ymd(new Date()),saved.monday)/7)+1;}
 function clamp(v){return Math.max(1,Math.min(40,v));}
-week=currentWeek();
+week=clamp(currentWeek());
 function notify(text){
   clearTimeout(timeout);
   $('notice').classList.remove('on');$('sheetNotice').classList.remove('on');
@@ -176,24 +176,41 @@ $('addTask').onsubmit=e=>{e.preventDefault();const input=$('taskText'),text=inpu
 };
 function weekGrid(courses){
   const wrap=node('div','gridwrap'), table=node('table','weekgrid'), header=table.createTHead().insertRow();
-  for(const caption of ['节',...Array.from(D,d=>'周'+d)]){
-    const th=node('th','',caption);th.scope='col';header.append(th);
+  table.setAttribute('aria-label','第 '+week+' 教学周课表');
+  const first=node('th','timeHeader','节次');first.scope='col';header.append(first);
+  const today=ymd(new Date());
+  for(let day=1;day<=7;day++){
+    const date=datePlus(saved.monday,(week-1)*7+day-1), isToday=ymd(date)===today;
+    const th=node('th',isToday?'todayColumn':'');th.scope='col';
+    const button=action('周'+D[day-1],'day',()=>{
+      selected=day;mode='daily';render();animatePage();
+    });
+    button.setAttribute('aria-label',pretty(date)+' 周'+D[day-1]+'的课程');
+    if(isToday)button.setAttribute('aria-current','date');
+    button.append(node('b','',date.getDate()));th.append(button);header.append(th);
   }
-  const body=table.createTBody(),limit=Math.max(10,...courses.map(c=>c.end));
+  const body=table.createTBody(),limit=Math.max(9,...courses.map(c=>c.end));
+  table.style.setProperty('--visible-rows',Math.min(limit,12));
   const remaining=Array(8).fill(0);
   function activeAt(day,period){return courses.filter(c=>c.day===day && c.start<=period && c.end>=period);}
   for(let period=1;period<=limit;period++){
-    const row=body.insertRow(), head=node('th','',period);head.scope='row';row.append(head);
+    const row=body.insertRow(), head=node('th','timeSlot');head.scope='row';
+    head.append(node('b','',period));
+    for(const time of bells[period-1]||[])head.append(node('span','',time));
+    row.append(head);
     for(let d=1;d<=7;d++){
       if(remaining[d]>=period)continue;
       const entries=activeAt(d,period), td=row.insertCell();
       if(!entries.length)continue;
+      if(entries.length>1)td.classList.add('overlap');
       let until=period;
       while(until<limit){const next=activeAt(d,until+1);if(next.length!==entries.length || next.some((c,i)=>c!==entries[i]))break;until++;}
       remaining[d]=until;td.rowSpan=until-period+1;
       for(const course of entries){
-        const button=action(course.name,'gridcourse tone'+((course.name.codePointAt(0)+course.name.length)%4),()=>showCourse(course));
-        if(course.room)button.append(node('small','',course.room));td.append(button);
+        const button=action('','gridcourse tone'+((course.name.codePointAt(0)+course.name.length)%4),()=>showCourse(course));
+        button.append(node('strong','',course.name));
+        if(course.room)button.append(node('small','',course.room));
+        td.append(button);
       }
     }
   }
@@ -201,30 +218,27 @@ function weekGrid(courses){
 }
 function render(){
   const dayDate=datePlus(saved.monday,(week-1)*7+selected-1);
-  $('weeknum').textContent='第 '+week+' 教学周';
   $('prev').disabled=week<=1;$('next').disabled=week>=40;
-  const strip=$('weekdays');strip.replaceChildren();
-  for(let d=1;d<=7;d++){
-    const date=datePlus(saved.monday,(week-1)*7+d-1),today=ymd(date)===ymd(new Date());
-    const b=action('周'+D[d-1],'day'+(d===selected?' on':'')+(today?' now':''),()=>{selected=d;mode='daily';render();animatePage();});
-    b.append(node('b','',date.getDate()));b.setAttribute('aria-pressed',String(d===selected));strip.append(b);
-  }
-  const weekly=mode==='weekly';$('daily').classList.toggle('on',!weekly);$('weekly').classList.toggle('on',weekly);
+  const weekly=mode==='weekly';
   const today=selectedDate()===ymd(new Date()), prefix=today?'今天':'当天';
+  $('daily').classList.toggle('on',!weekly&&today);$('weekly').classList.toggle('on',weekly);
+  $('daily').setAttribute('aria-pressed',String(!weekly&&today));$('weekly').setAttribute('aria-pressed',String(weekly));
   $('browse').hidden=!weekly;
   const list=$('agenda');list.replaceChildren();
   const data=demo?examples:[...saved.courses,...saved.manual];
   const count=data.filter(c=>c.day===selected && c.weeks.includes(week)).length;
-  $('scheduleTitle').textContent=(demo?'示例 · ':'')+(weekly?'整周课表':!data.length?'今日课程':count?prefix+'有 '+count+' 堂课':prefix+'没课');
-  $('scheduleDate').textContent=pretty(dayDate)+' · 星期'+D[selected-1]+(week>=1&&week<=40?' · 第 '+week+' 周':' · 学期外');
+  $('scheduleTitle').textContent=(demo?'示例 · ':'')+(weekly?'第 '+week+' 教学周':count?prefix+'有 '+count+' 堂课':prefix+'没课');
+  $('scheduleDate').textContent=weekly
+    ? pretty(datePlus(saved.monday,(week-1)*7))+' – '+pretty(datePlus(saved.monday,(week-1)*7+6))
+    : pretty(dayDate)+' · 星期'+D[selected-1]+(week>=1&&week<=40?' · 第 '+week+' 周':' · 学期外');
+  const shown=data.filter(c=>c.weeks.includes(week) && (weekly || c.day===selected)).sort((a,b)=>a.day-b.day || a.start-b.start);
   if(!data.length){
     const box=node('div','empty');box.append(node('strong','','还没有课程'),node('p','','可手动添加，也可以导入学校课表。'),action('导入课表','firstimport',importMenu),action('查看示例','',()=>{demo=true;week=1;selected=1;render();animatePage();}));list.append(box);
   } else {
-    const shown=data.filter(c=>c.weeks.includes(week) && (weekly || c.day===selected)).sort((a,b)=>a.day-b.day || a.start-b.start);
     if(!shown.length){const el=node('div','empty');el.append(node('strong','',weekly?'这一周没有课程安排':'这一天没有课程安排'));list.append(el);}
-    if(weekly && shown.length)list.append(weekGrid(shown));
     if(!weekly)for(const c of shown)list.append(card(c));
   }
+  if(weekly)list.append(weekGrid(shown));
   renderTasks();
 }
 function option(label,detail,fn){const b=action(label,'option',fn);b.append(node('small','',detail));return b;}
@@ -268,8 +282,8 @@ function settings(){
   b.append(option('课表背景','自定义图片和颜色',appearance));
   b.append(option('检查更新','当前版本 '+(window.CourseApp?.versionName()||'1.4'),()=>{if(window.CourseApp)CourseApp.checkUpdate();else notify('请在安卓 App 内检查更新');}));
   b.append(field,node('p','help','根据开学周的周一计算当前教学周。换学期时可以修改。'));
-  b.append(action('保存设置','primary full',()=>{if(!validMonday(input.value)){notify('请选择星期一');return;}if(persist({...saved,monday:input.value})){week=currentWeek();selected=isoDay(new Date());close();render();}}));
-  if(demo)b.append(action('退出示例','line full',()=>{demo=false;week=currentWeek();selected=isoDay(new Date());close();render();}));
+  b.append(action('保存设置','primary full',()=>{if(!validMonday(input.value)){notify('请选择星期一');return;}if(persist({...saved,monday:input.value})){week=mode==='weekly'?clamp(currentWeek()):currentWeek();selected=isoDay(new Date());close();render();}}));
+  if(demo)b.append(action('退出示例','line full',()=>{demo=false;mode='weekly';week=clamp(currentWeek());selected=isoDay(new Date());close();render();}));
 }
 function reviewImported(raw,fromPortal=false){
   let result;try{result=JSON.parse(raw);}catch(_){notify('无法读取识别结果');return;}
@@ -293,7 +307,7 @@ function reviewImported(raw,fromPortal=false){
   for(const c of items){const x=node('div','reviewItem');x.append(node('b','',c.name),node('p','',courseText(c)+' · '+(c.room||'教室待定')),node('p','',periodText(c)));b.append(x);}
   const save=action('保存到我的课表','primary full',()=>{if(!validMonday(input.value)){notify('请选择第 1 周的星期一');return;}if(ack&&!ack.checked)return;
     if(!persist({...saved,monday:input.value,courses:items,stamp:Date.now()}))return;
-    demo=false;selected=isoDay(new Date());week=currentWeek();mode='daily';close();render();notify('课表已保存，可以离线查看。');
+    demo=false;selected=isoDay(new Date());week=clamp(currentWeek());mode='weekly';close();render();notify('课表已保存，可以离线查看。');
   });
   if(ack){save.disabled=true;ack.onchange=()=>save.disabled=!ack.checked;}
   b.append(save);if(fromPortal)b.append(action('返回学校网页','line full',()=>portal('resume')));
@@ -302,17 +316,28 @@ function importHTML(raw){
   const doc=new DOMParser().parseFromString(raw,'text/html');
   reviewImported(JSON.stringify(CourseParser.inspect(doc)));
 }
-function backInApp(){if($('sheet').open){close();return true;}if(demo){demo=false;week=currentWeek();selected=isoDay(new Date());render();return true;}return false;}
+function backInApp(){
+  if($('sheet').open){close();return true;}
+  if(demo||mode==='daily'){
+    if(demo){demo=false;week=clamp(currentWeek());selected=isoDay(new Date());}
+    mode='weekly';week=clamp(week);render();animatePage();return true;
+  }
+  return false;
+}
 Object.assign(window,{importHTML,reviewImported,backInApp,wallpaperChanged});
 $('close').onclick=close;$('settings').onclick=settings;
 $('addCourse').onclick=()=>manualEditor();
-$('daily').onclick=()=>{week=currentWeek();selected=isoDay(new Date());mode='daily';render();animatePage(-1);};$('weekly').onclick=()=>{mode='weekly';render();animatePage();};
+$('daily').onclick=()=>{week=currentWeek();selected=isoDay(new Date());mode='daily';render();animatePage(-1);};
+$('weekly').onclick=()=>{mode='weekly';week=clamp(week);render();animatePage();};
 $('prev').onclick=()=>{week=clamp(week-1);render();animatePage(-1);};$('next').onclick=()=>{week=clamp(week+1);render();animatePage();};
 let lastDay=ymd(new Date());
 function refreshDate(){
   const today=ymd(new Date());
   if(today===lastDay)return;
-  if(selectedDate()===lastDay && !demo && mode==='daily'){selected=isoDay(new Date());week=currentWeek();}
+  const previousWeek=Math.floor(dayDiff(lastDay,saved.monday)/7)+1;
+  if(!demo && (mode==='weekly'?week===clamp(previousWeek):selectedDate()===lastDay)){
+    selected=isoDay(new Date());week=mode==='weekly'?clamp(currentWeek()):currentWeek();
+  }
   lastDay=today;render();
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDate();});
