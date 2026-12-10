@@ -17,7 +17,7 @@ public final class CourseActivity extends Activity {
     private static final String LOCAL = "https://appassets.androidplatform.net/";
     private static final String SCHOOL_IP = "219.230.159.132";
     private static final int GREEN = Color.rgb(24,76,66), PAPER = Color.rgb(247,247,240);
-    private static final int PICK_HTML = 11, MAX_FILE = 4 * 1024 * 1024;
+    private static final int PICK_HTML = 11, PICK_WALLPAPER = 12, MAX_FILE = 4 * 1024 * 1024;
     private static final Set<String> ASSETS = new HashSet<>(Arrays.asList("index.html","style.css","app.js","parser.js","naiwa.png"));
     private final Handler timer = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -28,6 +28,8 @@ public final class CourseActivity extends Activity {
     private boolean visible, active, running, failed;
     private int navigation;
     private String inspector;
+    private Wallpaper wallpaper;
+    private boolean savingWallpaper;
     private final Runnable poll = new Runnable() {
         public void run() { if (active && visible) { scan(false); timer.postDelayed(this,2400); } }
     };
@@ -35,6 +37,7 @@ public final class CourseActivity extends Activity {
     private final AppUpdates updates=new AppUpdates(this);
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        wallpaper = new Wallpaper(getApplicationContext());
         getWindow().setStatusBarColor(PAPER);
         getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -52,6 +55,9 @@ public final class CourseActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
                 String url=q.getUrl().toString();
                 String path=url.startsWith(LOCAL)?url.substring(LOCAL.length()):"";
+                if (path.matches("wallpaper\\.jpg\\?v=\\d+")) try {
+                    return wallpaper.response();
+                } catch (IOException ignored) { }
                 if (ASSETS.contains(path)) try {
                     String mime=path.equals("naiwa.png")?"image/png":path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":"text/html";
                     return new WebResourceResponse(mime,"utf-8",getAssets().open(path));
@@ -70,6 +76,23 @@ public final class CourseActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
     public final class LocalActions {
+        @JavascriptInterface public String versionName(){return BuildConfig.VERSION_NAME;}
+        @JavascriptInterface public String wallpaperRevision(){return wallpaper.revision();}
+        @JavascriptInterface public void pickWallpaper(){
+            runOnUiThread(()->{
+                if(savingWallpaper)return;
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                try {startActivityForResult(intent,PICK_WALLPAPER);}
+                catch(ActivityNotFoundException e){toast("手机没有可用的图片选择器");}
+            });
+        }
+        @JavascriptInterface public void clearWallpaper(){
+            runOnUiThread(()->{
+                if(savingWallpaper){toast("正在处理图片，请稍候");return;}
+                wallpaper.clear();
+                refreshWallpaper();
+            });
+        }
         @JavascriptInterface public void checkUpdate(){runOnUiThread(updates::check); }
         @JavascriptInterface public void openSchool(String entry) {
             runOnUiThread(()->{
@@ -92,6 +115,7 @@ public final class CourseActivity extends Activity {
     private void openPortal(String url) {
         if(school==null) makePortal();
         home.setVisibility(View.GONE);portal.setVisibility(View.VISIBLE);visible=true;school.onResume();
+        fadeIn(portal);
         if(url!=null) school.loadUrl(url);
         timer.removeCallbacks(poll);timer.postDelayed(poll,700);
     }
@@ -181,6 +205,16 @@ public final class CourseActivity extends Activity {
         visible=false;timer.removeCallbacks(poll);
         if(portal!=null){portal.setVisibility(View.GONE);school.onPause();}
         home.setVisibility(View.VISIBLE);
+        fadeIn(home);
+    }
+    private void fadeIn(View view){
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        view.animate().cancel();
+        view.setAlpha(.65f);
+        view.animate().alpha(1f).setDuration(210).start();
+    }
+    private void refreshWallpaper(){
+        home.evaluateJavascript("window.wallpaperChanged("+JSONObject.quote(wallpaper.revision())+")",null);
     }
     private void info(String title,String message){new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("知道了",null).show();}
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
@@ -191,8 +225,25 @@ public final class CourseActivity extends Activity {
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
         if(req==AppUpdates.PERMISSION){updates.permissionResult();return;}
-        if(req!=PICK_HTML||result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
+        if(req==PICK_WALLPAPER){
+            savingWallpaper=true;
+            new Thread(()->{
+                boolean saved;
+                try {wallpaper.save(uri);saved=true;}
+                catch(IOException | RuntimeException e){saved=false;}
+                final boolean success=saved;
+                runOnUiThread(()->{
+                    savingWallpaper=false;
+                    if(isFinishing()||isDestroyed())return;
+                    if(success){refreshWallpaper();toast("背景图片已保存");}
+                    else toast("无法读取背景图片，请换一张图片");
+                });
+            }).start();
+            return;
+        }
+        if(req!=PICK_HTML)return;
         new Thread(()->{
             try(InputStream in=getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException();

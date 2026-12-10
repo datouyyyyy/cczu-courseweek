@@ -8,7 +8,6 @@ import android.provider.Settings;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import javax.net.ssl.HttpsURLConnection;
@@ -16,6 +15,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class AppUpdates {
     private static final String ORIGIN="https://courseweek-updates.stoutaisle256.chatgpt.site";
     static final int PERMISSION=312;
+    private static final int MAX_APK_SIZE=64*1024*1024;
     private final Activity context;
     private boolean busy;
     AppUpdates(Activity context){this.context=context;}
@@ -36,12 +36,17 @@ final class AppUpdates {
         ProgressDialog progress=new ProgressDialog(context);progress.setMessage(title);progress.setCancelable(false);progress.show();busy=true;
         new Thread(()->{
             Runnable done;
-            try{done=job.work();}catch(Exception e){done=()->note("未能完成更新检查或校验。请检查网络并稍后重试。");}
+            try{done=job.work();}
+            catch(UpdateException e){done=()->note(e.getMessage());}
+            catch(Exception e){done=()->note("更新服务暂时不可用，请检查网络后重试。");}
             final Runnable finish=done;
             context.runOnUiThread(()->{busy=false;if(alive()){progress.dismiss();finish.run();}});
         }).start();
     }
     interface Job{Runnable work()throws Exception;}
+    private static final class UpdateException extends IOException {
+        UpdateException(String message){super(message);}
+    }
     void check(){
         run("正在检查新版本…",()->{
             HttpsURLConnection c=connect("latest.json");
@@ -51,11 +56,14 @@ final class AppUpdates {
             }finally{c.disconnect();}
             JSONObject release=new JSONObject(buf.toString("UTF-8"));
             String name=release.getString("versionName"),sha=release.getString("sha256");int code=release.getInt("versionCode"),size=release.getInt("size");
-            if(code<=0 || !sha.matches("[a-fA-F0-9]{64}") || size<=0 || size>64*1024*1024 || !context.getPackageName().equals(release.getString("packageName")))throw new IOException();
+            if(code<=0 || !sha.matches("[a-fA-F0-9]{64}") || size<=0 || size>MAX_APK_SIZE ||
+                    !context.getPackageName().equals(release.getString("packageName"))){
+                throw new UpdateException("服务器返回的版本清单无效，请稍后重试。");
+            }
             PackageInfo own=installed();
             if(code<=own.versionCode)return ()->note("当前版本 "+own.versionName+" 已是最新版本。");
             return ()->dialog().setTitle("发现新版 "+name).setMessage(release.optString("notes","可下载安装更新。"))
-              .setNegativeButton("稍后",null).setPositiveButton("下载并更新",(d,w)->download(code,size,sha)).show();
+              .setNegativeButton("稍后",null).setPositiveButton("下载并安装",(d,w)->download(code,size,sha)).show();
         });
     }
     private void download(int code,int size,String expected){
@@ -64,11 +72,18 @@ final class AppUpdates {
             try {
                 HttpsURLConnection c=connect("courseweek-"+code+".apk");MessageDigest digest=MessageDigest.getInstance("SHA-256");int total=0;
                 try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){
-                    byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1){total+=n;if(total>size)throw new IOException();digest.update(b,0,n);out.write(b,0,n);}
+                    byte[] b=new byte[16384];int n;
+                    while((n=in.read(b))!=-1){
+                        total+=n;
+                        if(total>size)throw new UpdateException("安装包大小与版本清单不符，请稍后重试。");
+                        digest.update(b,0,n);out.write(b,0,n);
+                    }
                 }finally{c.disconnect();}
                 StringBuilder hex=new StringBuilder();for(byte v:digest.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
-                if(total!=size || !expected.equalsIgnoreCase(hex.toString()) || verify(tmp)!=code)throw new IOException();
-                if(!tmp.renameTo(UpdateFile.archive(context)))throw new IOException();
+                if(total!=size || !expected.equalsIgnoreCase(hex.toString()) || verify(tmp)!=code){
+                    throw new UpdateException("安装包校验失败，请稍后重新下载。");
+                }
+                if(!tmp.renameTo(UpdateFile.archive(context)))throw new UpdateException("暂时无法保存安装包，请检查可用空间。");
             }finally{tmp.delete();}
             return this::install;
         });
@@ -76,7 +91,9 @@ final class AppUpdates {
     private int verify(File file)throws Exception{
         PackageInfo next=context.getPackageManager().getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES),own=installed();
         if(next==null || !own.packageName.equals(next.packageName) || next.versionCode<=own.versionCode ||
-           own.signatures==null || own.signatures.length==0 || !Arrays.equals(own.signatures,next.signatures))throw new IOException();
+           own.signatures==null || own.signatures.length==0 || !Arrays.equals(own.signatures,next.signatures)){
+            throw new UpdateException("安装包与当前应用的签名、包名或版本不匹配。");
+        }
         return next.versionCode;
     }
     void install(){
@@ -92,7 +109,8 @@ final class AppUpdates {
             Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.URI,"application/vnd.android.package-archive");
             intent.setClipData(ClipData.newRawUri("CourseWeek",UpdateFile.URI));
             context.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        }catch(Exception e){note("无法打开系统安装界面，请重新检查更新。");}
+        }catch(UpdateException e){note(e.getMessage());}
+        catch(Exception e){note("无法打开系统安装界面，请重新检查更新。");}
     }
     void permissionResult(){if(context.getPackageManager().canRequestPackageInstalls())install();else note("安装权限未开启，本次更新已取消。");}
 }
