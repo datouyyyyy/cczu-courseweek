@@ -1,14 +1,14 @@
 # cczu-courseweek
 
-**[下载 Android 安装包（v1.3 APK）](https://github.com/datouyyyyy/cczu-courseweek/releases/download/v1.3/cczu-courseweek-1.3.apk)** · 支持 Android 8.0 及以上
+**[下载 Android 安装包（v1.4 APK）](https://github.com/datouyyyyy/cczu-courseweek/releases/download/v1.4/cczu-courseweek-1.4.apk)** · 支持 Android 8.0 及以上
 
 ![挥手奶娃](app/src/main/assets/naiwa.png)
 
 常州大学学生使用的非官方安卓课表，支持课程导入、当日课程、整周课表、每日待办及离线查看。
 
-## 安装 1.3
+## 安装或更新至 1.4
 
-下载后，在安卓设备上打开 APK 即可安装。已安装原签名 1.2 的用户可在设置中检查更新，或直接覆盖安装。
+下载后，在安卓设备上打开 APK 即可安装。已安装 v1.3 的用户可打开 **设置 → 检查更新**，下载后按安卓系统提示覆盖安装，保留已有课表和待办。
 
 ## 导入课表
 
